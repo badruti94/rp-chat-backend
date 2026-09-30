@@ -1,0 +1,74 @@
+@baseUrl = http://localhost:3000
+
+### health
+GET {{baseUrl}}/health HTTP/1.1
+
+### models 9Router
+GET {{baseUrl}}/models HTTP/1.1
+
+### CHARACTER ===============================================================================================
+### list
+GET {{baseUrl}}/characters HTTP/1.1
+
+### create (akan ditolak: terlalu pendek)
+POST {{baseUrl}}/characters HTTP/1.1
+Content-Type: application/json
+
+{
+  "name": "Tes",
+  "traits": "pendek",
+  "personality": "pendek",
+  "background_story": "pendek",
+  "greeting": "hai"
+}
+
+### detail (ganti id)
+# GET {{baseUrl}}/characters/UUID HTTP/1.1
+
+### CHAT ===============================================================================================
+### buat thread
+POST {{baseUrl}}/chats HTTP/1.1
+Content-Type: application/json
+
+{
+  "character_id": "6722c9cc-dcef-4cd1-af29-1e4b2cf623ca"
+}
+
+### list
+GET {{baseUrl}}/chats HTTP/1.1
+
+### detail plus pesan (ganti id)
+# GET {{baseUrl}}/chats/UUID HTTP/1.1
+
+### append pesan
+# POST {{baseUrl}}/chats/UUID/messages HTTP/1.1
+# Content-Type: application/json
+#
+# {
+#   "role": "user",
+#   "content": "Hai."
+# }
+
+### reply stream 9Router
+# POST {{baseUrl}}/chats/UUID/reply HTTP/1.1
+# Content-Type: application/json
+#
+# {
+#   "content": "Hai. Kamu ngga suka acara ini ya."
+# }
+
+### memori thread
+# GET {{baseUrl}}/chats/UUID/memories HTTP/1.1
+
+### ekstrak memori dari riwayat yang sudah ada
+# POST {{baseUrl}}/chats/UUID/memories HTTP/1.1
+
+### prompt gambar (teks, bukan file)
+# POST {{baseUrl}}/chats/UUID/image-prompt HTTP/1.1
+# Content-Type: application/json
+#
+# {
+#   "style": "anime",
+#   "scene": "di tepi kasur, sweater longgar, baca buku"
+# }
+
