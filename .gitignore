@@ -5,3 +5,19 @@
 .env.local
 *.log
 coverage
+
+# --- standar (dijaga) ---
+.env.*
+!.env.example
+node_modules/
+dist/
+build/
+coverage/
+.next/
+.nuxt/
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+env/
+.DS_Store
