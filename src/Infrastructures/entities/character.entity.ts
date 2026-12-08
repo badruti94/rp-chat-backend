@@ -37,6 +37,9 @@ export class CharacterTypeOrmEntity {
   @Column({ type: 'text', nullable: true })
   avatar_url: string | null;
 
+  @Column({ type: 'uuid', nullable: true })
+  user_id: string | null;
+
   @CreateDateColumn({ type: 'timestamptz' })
   created_at: Date;
 }

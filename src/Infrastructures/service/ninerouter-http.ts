@@ -74,6 +74,7 @@ export class NineRouterHttpService extends AbstractNineRouterService {
   async *streamChat(
     messages: ChatCompletionMessage[],
     model: string,
+    signal?: AbortSignal,
   ): AsyncGenerator<string, void, unknown> {
     const url = `${this.baseUrl()}/chat/completions`;
 
@@ -90,8 +91,10 @@ export class NineRouterHttpService extends AbstractNineRouterService {
           messages,
           stream: true,
         }),
+        signal,
       });
-    } catch {
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') throw error;
       throw new ServiceUnavailableException('9Router tidak merespons');
     }
 
@@ -131,7 +134,7 @@ export class NineRouterHttpService extends AbstractNineRouterService {
           const token = json.choices?.[0]?.delta?.content;
           if (token) yield token;
         } catch {
-          // skip malformed sse line
+          /* empty */
         }
       }
     }

@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
   CreateChatDto,
@@ -24,6 +24,8 @@ const MEMORY_EVERY_N_MESSAGES = 3;
 
 @Injectable()
 export class ChatUseCase {
+  private readonly logger = new Logger(ChatUseCase.name);
+
   constructor(
     private readonly chatRepository: AbstractChatRepository,
     private readonly messageRepository: AbstractMessageRepository,
@@ -34,14 +36,15 @@ export class ChatUseCase {
   ) {}
 
   private modelId() {
-    return this.configService.get<string>('MODEL_ID', 'gcli/grok-4.7');
+    return this.configService.get<string>('MODEL_ID', 'gcli/grok-4.5');
   }
 
-  async createChat(dto: CreateChatDto) {
+  async createChat(dto: CreateChatDto, userId: string) {
     const character = await this.characterRepository.getById(dto.character_id);
 
     const chat = new Chat();
     chat.character_id = dto.character_id;
+    chat.user_id = userId;
     chat.title = dto.title?.trim() || character?.name || '';
 
     const created = await this.chatRepository.create(chat);
@@ -52,53 +55,72 @@ export class ChatUseCase {
       greeting.role = 'assistant';
       greeting.content = character.greeting;
       greeting.kind = 'text';
-      await this.messageRepository.create(greeting);
+      try {
+        await this.messageRepository.create(greeting);
+      } catch (error) {
+        await this.chatRepository.delete(created.id);
+        throw error;
+      }
     }
 
     return created;
   }
 
-  async getAllChats() {
-    return await this.chatRepository.get();
+  async getAllChats(userId: string) {
+    return await this.chatRepository.get(userId);
   }
 
-  async getChatsByCharacter(characterId: string) {
+  async getChatsByCharacter(characterId: string, userId: string) {
     await this.characterRepository.getById(characterId);
-    return await this.chatRepository.getByCharacterId(characterId);
+    return await this.chatRepository.getByCharacterId(characterId, userId);
   }
 
-  async getChatDetail(id: string) {
-    const chat = await this.chatRepository.getById(id);
+  async getChatDetail(id: string, userId: string) {
+    const chat = await this.ensureChatOwner(id, userId);
     const messages = await this.messageRepository.getByChatId(id);
     return { chat, messages };
   }
 
-  async getMessages(chatId: string) {
-    await this.chatRepository.getById(chatId);
+  private async ensureChatOwner(id: string, userId: string) {
+    const chat = await this.chatRepository.getById(id);
+    if (!chat || chat.user_id !== userId)
+      throw new NotFoundException('chat tidak ditemukan');
+    return chat;
+  }
+
+  async ensureChatOwned(id: string, userId: string) {
+    return await this.ensureChatOwner(id, userId);
+  }
+
+  async deleteChat(id: string, userId: string) {
+    await this.ensureChatOwner(id, userId);
+    await this.chatRepository.delete(id);
+  }
+
+  async getMessages(chatId: string, userId: string) {
+    await this.ensureChatOwner(chatId, userId);
     return await this.messageRepository.getByChatId(chatId);
   }
 
-  async getMemories(chatId: string) {
-    const chat = await this.chatRepository.getById(chatId);
-    if (!chat) return [];
+  async getMemories(chatId: string, userId: string) {
+    await this.ensureChatOwner(chatId, userId);
     return await this.memoryNoteRepository.getByChatId(chatId);
   }
 
-  async extractMemoriesForChat(chatId: string) {
-    const chat = await this.chatRepository.getById(chatId);
-    if (!chat) return [];
+  async extractMemoriesForChat(chatId: string, userId: string) {
+    const chat = await this.ensureChatOwner(chatId, userId);
     const history = await this.messageRepository.getByChatId(chatId);
     if (history.length === 0) return [];
     await this.extractMemories(chat.id, chat.character_id, history);
     return await this.memoryNoteRepository.getByChatId(chatId);
   }
 
-  async appendMessage(chatId: string, dto: CreateMessageDto) {
-    await this.chatRepository.getById(chatId);
+  async appendMessage(chatId: string, dto: CreateMessageDto, userId: string) {
+    await this.ensureChatOwner(chatId, userId);
 
     const message = new Message();
     message.chat_id = chatId;
-    message.role = dto.role;
+    message.role = dto.role === 'assistant' ? 'assistant' : 'user';
     message.content = dto.content;
     message.kind = dto.kind ?? 'text';
 
@@ -110,18 +132,23 @@ export class ChatUseCase {
   async *streamReply(
     chatId: string,
     userContent: string,
+    userId: string,
+    signal?: AbortSignal,
   ): AsyncGenerator<string, void, unknown> {
-    const chat = await this.chatRepository.getById(chatId);
-    if (!chat) return;
+    const chat = await this.ensureChatOwner(chatId, userId);
 
     const character = await this.characterRepository.getById(chat.character_id);
     if (!character) return;
 
-    await this.appendMessage(chatId, {
-      role: 'user',
-      content: userContent,
-      kind: 'text',
-    });
+    const userMessage = await this.appendMessage(
+      chatId,
+      {
+        role: 'user',
+        content: userContent,
+        kind: 'text',
+      },
+      userId,
+    );
 
     const history = await this.messageRepository.getByChatId(chatId);
     const notes = await this.memoryNoteRepository.getByChatId(chatId);
@@ -129,31 +156,68 @@ export class ChatUseCase {
     const messages = toCompletionMessages(system, history);
 
     let full = '';
-    for await (const token of this.nineRouter.streamChat(
-      messages,
-      this.modelId(),
-    )) {
-      full += token;
-      yield token;
-    }
-
-    if (full.trim()) {
-      await this.appendMessage(chatId, {
-        role: 'assistant',
-        content: full,
-        kind: 'text',
-      });
-    }
-
-    const after = await this.messageRepository.getByChatId(chatId);
-    if (after.length >= MEMORY_EVERY_N_MESSAGES) {
-      await this.extractMemories(chat.id, chat.character_id, after);
+    try {
+      for await (const token of this.nineRouter.streamChat(
+        messages,
+        this.modelId(),
+        signal,
+      )) {
+        full += token;
+        yield token;
+      }
+    } catch (error) {
+      if (!full.trim()) {
+        try {
+          await this.messageRepository.delete(userMessage.id);
+        } catch {
+          /* empty */
+        }
+      }
+      throw error;
+    } finally {
+      if (full.trim()) {
+        try {
+          await this.appendMessage(
+            chatId,
+            {
+              role: 'assistant',
+              content: full,
+              kind: 'text',
+            },
+            userId,
+          );
+        } catch (error) {
+          this.logger.error(
+            `Gagal menyimpan balasan parsial chat ${chatId}: ${
+              error instanceof Error ? error.message : String(error)
+            }`,
+          );
+        }
+      }
     }
   }
 
-  async createImagePrompt(chatId: string, dto: ImagePromptRequestDto) {
-    const chat = await this.chatRepository.getById(chatId);
-    if (!chat) return null;
+  async trimMemory(chatId: string, userId: string) {
+    try {
+      const chat = await this.ensureChatOwner(chatId, userId);
+      const after = await this.messageRepository.getByChatId(chatId);
+      if (after.length >= MEMORY_EVERY_N_MESSAGES)
+        await this.extractMemories(chat.id, chat.character_id, after);
+    } catch (error) {
+      this.logger.error(
+        `Ekstraksi memori chat ${chatId} gagal: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
+  }
+
+  async createImagePrompt(
+    chatId: string,
+    dto: ImagePromptRequestDto,
+    userId: string,
+  ) {
+    const chat = await this.ensureChatOwner(chatId, userId);
 
     const character = await this.characterRepository.getById(chat.character_id);
     if (!character) return null;
@@ -194,11 +258,15 @@ export class ChatUseCase {
       throw new Error('9Router mengembalikan prompt kosong');
     }
 
-    return await this.appendMessage(chatId, {
-      role: 'assistant',
-      content,
-      kind: 'image_prompt',
-    });
+    return await this.appendMessage(
+      chatId,
+      {
+        role: 'assistant',
+        content,
+        kind: 'image_prompt',
+      },
+      userId,
+    );
   }
 
   private async extractMemories(
@@ -231,14 +299,17 @@ export class ChatUseCase {
     const existing = await this.memoryNoteRepository.getByChatId(chatId);
     const seen = new Set(existing.map((note) => note.content.toLowerCase()));
 
+    const next: MemoryNote[] = [];
     for (const line of lines.slice(0, 6)) {
       if (seen.has(line.toLowerCase())) continue;
       const note = new MemoryNote();
       note.character_id = characterId;
       note.chat_id = chatId;
       note.content = line;
-      await this.memoryNoteRepository.create(note);
+      next.push(note);
       seen.add(line.toLowerCase());
     }
+
+    if (next.length > 0) await this.memoryNoteRepository.createMany(next);
   }
 }

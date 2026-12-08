@@ -24,4 +24,8 @@ export class MessageRepository extends AbstractMessageRepository {
     });
     return rows as Message[];
   }
+
+  async delete(id: string): Promise<void> {
+    await this.messageModel.delete(id);
+  }
 }

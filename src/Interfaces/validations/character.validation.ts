@@ -9,7 +9,14 @@ export const createCharacterSchema = z.object({
   background_story: z.string().min(400),
   greeting: z.string().min(1),
   tags: z.string().default(''),
-  avatar_url: z.string().nullable().optional(),
+  avatar_url: z
+    .string()
+    .max(2048)
+    .refine((url) => /^(https?:\/\/|\/)/i.test(url), {
+      message: 'avatar_url harus URL http/https atau path yang diawali "/"',
+    })
+    .nullable()
+    .optional(),
 });
 
 export const updateCharacterSchema = createCharacterSchema.partial();

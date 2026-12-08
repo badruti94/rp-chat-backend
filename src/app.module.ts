@@ -13,6 +13,13 @@ import { CharacterTypeOrmEntity } from './Infrastructures/entities/character.ent
 import { ChatTypeOrmEntity } from './Infrastructures/entities/chat.entity';
 import { MessageTypeOrmEntity } from './Infrastructures/entities/message.entity';
 import { MemoryNoteTypeOrmEntity } from './Infrastructures/entities/memory-note.entity';
+import { UserTypeOrmEntity } from './Infrastructures/entities/user.entity';
+import { RefreshTypeOrmEntity } from './Infrastructures/entities/refresh.entity';
+import { CacheModule } from '@nestjs/cache-manager';
+import KeyvRedis from '@keyv/redis';
+import { AuthModule } from './Infrastructures/modules/auth.module';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { APP_GUARD } from '@nestjs/core';
 
 @Module({
   imports: [
@@ -29,6 +36,13 @@ import { MemoryNoteTypeOrmEntity } from './Infrastructures/entities/memory-note.
         }),
       ],
     }),
+    ThrottlerModule.forRoot({
+      throttlers: [
+        { name: 'short', ttl: 1000, limit: 10 },
+        { name: 'medium', ttl: 10000, limit: 20 },
+        { name: 'long', ttl: 60000, limit: 100 },
+      ],
+    }),
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
@@ -39,7 +53,10 @@ import { MemoryNoteTypeOrmEntity } from './Infrastructures/entities/memory-note.
         username: configService.get<string>('DB_USER'),
         password: configService.get<string>('DB_PASSWORD'),
         database: configService.get<string>('DB_NAME'),
+        ssl: configService.get<boolean>('DB_USE_SSL', false),
         entities: [
+          UserTypeOrmEntity,
+          RefreshTypeOrmEntity,
           CharacterTypeOrmEntity,
           ChatTypeOrmEntity,
           MessageTypeOrmEntity,
@@ -48,12 +65,39 @@ import { MemoryNoteTypeOrmEntity } from './Infrastructures/entities/memory-note.
         synchronize: false,
       }),
     }),
+    CacheModule.registerAsync({
+      isGlobal: true,
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (configService: ConfigService) => {
+        const host = configService.get<string>('REDIS_HOST', 'localhost');
+        const port = configService.get<number>('REDIS_PORT', 6379);
+        const username = configService.get<string>('REDIS_USERNAME', '');
+        const password = configService.get<string>('REDIS_PASSWORD', '');
+        const useSsl = configService.get<boolean>('REDIS_USE_SSL', false);
+
+        return {
+          stores: [
+            new KeyvRedis(
+              `${useSsl ? 'rediss' : 'redis'}://${username}:${password}@${host}:${port}`,
+            ),
+          ],
+        };
+      },
+    }),
     HttpModule.register({
       timeout: 180000,
     }),
+    AuthModule,
     SystemModule,
     CharacterModule,
     ChatModule,
+  ],
+  providers: [
+    {
+      provide: APP_GUARD,
+      useClass: ThrottlerGuard,
+    },
   ],
 })
 export class AppModule implements NestModule {

@@ -16,6 +16,11 @@ export class MemoryNoteRepository extends AbstractMemoryNoteRepository {
     return await this.noteModel.save(note);
   }
 
+  async createMany(notes: MemoryNote[]): Promise<MemoryNote[]> {
+    if (notes.length === 0) return [];
+    return await this.noteModel.save(notes as MemoryNoteTypeOrmEntity[]);
+  }
+
   async getByChatId(chatId: string): Promise<MemoryNote[]> {
     return await this.noteModel.find({
       where: { chat_id: chatId },

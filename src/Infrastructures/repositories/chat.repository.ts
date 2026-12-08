@@ -17,8 +17,11 @@ export class ChatRepository extends AbstractChatRepository {
     return await this.chatModel.save(chat);
   }
 
-  async get(): Promise<Chat[]> {
-    return await this.chatModel.find({ order: { updated_at: 'DESC' } });
+  async get(userId: string): Promise<Chat[]> {
+    return await this.chatModel.find({
+      where: { user_id: userId },
+      order: { updated_at: 'DESC' },
+    });
   }
 
   async getById(id: string): Promise<Chat | null> {
@@ -27,14 +30,29 @@ export class ChatRepository extends AbstractChatRepository {
     return chat;
   }
 
-  async getByCharacterId(characterId: string): Promise<Chat[]> {
+  async getByCharacterId(characterId: string, userId: string): Promise<Chat[]> {
     return await this.chatModel.find({
-      where: { character_id: characterId },
+      where: { character_id: characterId, user_id: userId },
       order: { updated_at: 'DESC' },
     });
   }
 
   async touch(id: string): Promise<void> {
     await this.chatModel.update({ id }, { updated_at: new Date() });
+  }
+
+  async delete(id: string): Promise<void> {
+    await this.chatModel.delete({ id });
+  }
+
+  async claimLegacy(userId: string): Promise<number> {
+    const result = await this.chatModel
+      .createQueryBuilder()
+      .update()
+      .set({ user_id: userId })
+      .where('user_id IS NULL')
+      .execute();
+
+    return result.affected ?? 0;
   }
 }

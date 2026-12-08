@@ -14,6 +14,9 @@ export class ChatTypeOrmEntity {
   @Column('uuid')
   character_id: string;
 
+  @Column({ type: 'uuid', nullable: true })
+  user_id: string | null;
+
   @Column({ default: '' })
   title: string;
 

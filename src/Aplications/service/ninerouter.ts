@@ -14,6 +14,7 @@ export abstract class AbstractNineRouterService {
   abstract streamChat(
     messages: ChatCompletionMessage[],
     model: string,
+    signal?: AbortSignal,
   ): AsyncGenerator<string, void, unknown>;
   abstract completeChat(
     messages: ChatCompletionMessage[],

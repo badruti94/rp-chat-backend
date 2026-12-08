@@ -52,11 +52,22 @@ export class HttExceptionfilter implements ExceptionFilter {
       stack,
     });
 
+    const topLevelMessage =
+      message ??
+      (typeof exceptionResponses === 'object' &&
+      exceptionResponses !== null &&
+      'message' in exceptionResponses
+        ? String(exceptionResponses.message)
+        : typeof exceptionResponses === 'string'
+          ? exceptionResponses
+          : undefined);
+
     response.status(status).json({
       success: false,
       statusCode: status,
       path: request.url,
       timestamp: new Date().toISOString(),
+      message: topLevelMessage ?? 'Terjadi kesalahan pada server',
       error:
         typeof exceptionResponses === 'object'
           ? exceptionResponses

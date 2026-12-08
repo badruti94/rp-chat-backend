@@ -6,13 +6,13 @@ export const createChatSchema = z.object({
 });
 
 export const createMessageSchema = z.object({
-  role: z.enum(['user', 'assistant', 'system']),
+  role: z.enum(['user']).optional(),
   content: z.string().min(1),
   kind: z.enum(['text', 'image_prompt']).optional(),
 });
 
 export const replyChatSchema = z.object({
-  content: z.string().min(1),
+  content: z.string().min(1).max(4000),
 });
 
 export const imagePromptSchema = z.object({
