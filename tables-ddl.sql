@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS users (
 
 CREATE TABLE IF NOT EXISTS refresh_token (
     refresh_token text PRIMARY KEY,
+    expired_at timestamp with time zone,
     user_id uuid NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
     FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE

@@ -21,3 +21,7 @@ venv/
 .venv/
 env/
 .DS_Store
+.vercel
+.env*
+
+api

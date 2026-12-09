@@ -1,0 +1,12 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "bash scripts/build-vercel.sh",
+  "installCommand": "npm install --include=dev",
+  "rewrites": [
+    { "source": "/", "destination": "/api?path=" },
+    { "source": "/:path*", "destination": "/api?path=:path*" }
+  ],
+  "functions": {
+    "api/*.js": { "maxDuration": 60 }
+  }
+}
