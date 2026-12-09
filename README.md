@@ -2,6 +2,19 @@
 
 API roleplay chat: karakter, sesi percakapan, dan riwayat pesan. Dibangun dengan **NestJS + PostgreSQL**, memanggil penyedia LLM yang kompatibel dengan API OpenAI.
 
+## Demo live
+
+| Bagian | URL |
+| --- | --- |
+| Frontend (Vercel) | https://rp-chat-frontend.vercel.app/ |
+| Backend (Vercel) | https://rp-chat-backend.vercel.app — health check: `GET /health` |
+| Halaman portofolio | https://badruti94.github.io/ |
+
+Backend demo aktif (tidak ikut tidur seperti dua proyek lain), tetapi environment-nya diisi
+lewat dashboard hosting, bukan dari repo ini. `GET /` membalas `500` karena memang tidak ada
+route root — pakai `/health`, `/characters`, atau `/api-docs`.
+
+
 ## Fitur
 
 - **Karakter** — list, detail, create (validasi input), update, delete
