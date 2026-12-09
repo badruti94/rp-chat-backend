@@ -41,7 +41,7 @@ CREATE TABLE chats (
     updated_at timestamptz NOT NULL DEFAULT now(),
     user_id uuid,
     PRIMARY KEY (id),
-    FOREIGN KEY (user_id) REFERENCES users (id)
+    FOREIGN KEY (user_id) REFERENCES users (id),
     FOREIGN KEY (character_id) REFERENCES characters (id) ON DELETE CASCADE
 );
 
